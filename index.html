@@ -9991,11 +9991,12 @@ function ddd(id, pool, cls=''){
     const mb = _isMentor(e) ? '🎓 ' : '';
     opts+=`<option value="${esc(e.name)}"${e.name===sv?' selected':''}>${mb}${e.name}</option>`;
   });
-  const _ziek = (typeof djIsZiekInPlanning === 'function') && djIsZiekInPlanning(sv);
-  const bg = _ziek ? '#e74c3c' : selBg(sv, pool);
+  const _ri = (typeof djIsReintegratie === 'function') && djIsReintegratie(sv); // re-integratie: leesbaar (oranje, 🔄)
+  const _ziek = !_ri && (typeof djIsZiekInPlanning === 'function') && djIsZiekInPlanning(sv);
+  const bg = _ri ? '#fdebd0' : _ziek ? '#e74c3c' : selBg(sv, pool);
   const _cbadges = certBadgesHtml(sv);
   const _verjBadge = (sv && typeof isVerjaardag === 'function' && isVerjaardag(sv)) ? '<span style="font-size:14px;margin-left:2px;" title="Vandaag jarig!">🎂</span>' : '';
-  return `<div class="cert-wrap" style="background:${bg}">${_ziek?'<span class="dj-ziek-badge" style="font-size:13px;margin-right:2px;" title="Ziekgemeld — eerst beter melden of uit de planning halen">🤒</span>':''}${_verjBadge}<select class="psel${cls?' '+cls:''}" data-pfx="${pfx}" data-key="${id}" data-dup="true" style="background:${bg}${_ziek?';color:#fff;font-weight:700':''}"${_ziek?' title="Ziekgemeld — eerst beter melden of uit de planning halen"':''} onchange="setP('${id}',this.value)"><option value=""></option>${opts}</select>${_cbadges}</div>`;
+  return `<div class="cert-wrap" style="background:${bg}">${_ziek?'<span class="dj-ziek-badge" style="font-size:13px;margin-right:2px;" title="Ziekgemeld — eerst beter melden of uit de planning halen">🤒</span>':''}${_ri?'<span class="dj-ziek-badge" style="font-size:13px;margin-right:2px;" title="Re-integratie: nog ziekgemeld, werkt aangepast">🔄</span>':''}${_verjBadge}<select class="psel${cls?' '+cls:''}" data-pfx="${pfx}" data-key="${id}" data-dup="true" style="background:${bg}${_ziek?';color:#fff;font-weight:700':''}${_ri?';color:#7e5109;font-weight:700':''}"${_ziek?' title="Ziekgemeld — eerst beter melden of uit de planning halen"':''} onchange="setP('${id}',this.value)"><option value=""></option>${opts}</select>${_cbadges}</div>`;
 }
 
 function dd(id, pool, cls=''){
@@ -10013,11 +10014,12 @@ function dd(id, pool, cls=''){
       opts+=`<option value="${esc(e.name)}"${e.name===sv?' selected':''}>${mb}${e.name}</option>`;
     }
   });
-  const _ziek = (typeof djIsZiekInPlanning === 'function') && djIsZiekInPlanning(sv);
-  const bg = _ziek ? '#e74c3c' : selBg(sv, pool);
+  const _ri = (typeof djIsReintegratie === 'function') && djIsReintegratie(sv); // re-integratie: leesbaar (oranje, 🔄)
+  const _ziek = !_ri && (typeof djIsZiekInPlanning === 'function') && djIsZiekInPlanning(sv);
+  const bg = _ri ? '#fdebd0' : _ziek ? '#e74c3c' : selBg(sv, pool);
   const _cbadges = certBadgesHtml(sv);
   const _verjBadge = (sv && typeof isVerjaardag === 'function' && isVerjaardag(sv)) ? '<span style="font-size:14px;margin-left:2px;" title="Vandaag jarig!">🎂</span>' : '';
-  return `<div class="cert-wrap" style="background:${bg}">${_ziek?'<span class="dj-ziek-badge" style="font-size:13px;margin-right:2px;" title="Ziekgemeld — eerst beter melden of uit de planning halen">🤒</span>':''}${_verjBadge}<select class="psel${cls?' '+cls:''}" data-pfx="${pfx}" data-key="${id}" style="background:${bg}${_ziek?';color:#fff;font-weight:700':''}"${_ziek?' title="Ziekgemeld — eerst beter melden of uit de planning halen"':''} onchange="setP('${id}',this.value)"><option value=""></option>${opts}</select>${_cbadges}</div>`;
+  return `<div class="cert-wrap" style="background:${bg}">${_ziek?'<span class="dj-ziek-badge" style="font-size:13px;margin-right:2px;" title="Ziekgemeld — eerst beter melden of uit de planning halen">🤒</span>':''}${_ri?'<span class="dj-ziek-badge" style="font-size:13px;margin-right:2px;" title="Re-integratie: nog ziekgemeld, werkt aangepast">🔄</span>':''}${_verjBadge}<select class="psel${cls?' '+cls:''}" data-pfx="${pfx}" data-key="${id}" style="background:${bg}${_ziek?';color:#fff;font-weight:700':''}${_ri?';color:#7e5109;font-weight:700':''}"${_ziek?' title="Ziekgemeld — eerst beter melden of uit de planning halen"':''} onchange="setP('${id}',this.value)"><option value=""></option>${opts}</select>${_cbadges}</div>`;
 }
 
 // Determine which panel a position-key belongs to
@@ -24435,7 +24437,7 @@ function kpiPieBlokken(colStats, kaart, tolynxHtml, routes, en, rijStijl){
 </script>
 <script>
 // ── Versie van deze app. VERHOGEN BIJ ELKE NIEUWE UITROL, zodat collega's een melding krijgen. ──
-var DJ_BUILD = '2026-10-07.214';
+var DJ_BUILD = '2026-10-07.215';
 // Knop "Nieuwste versie": doet wat Ctrl+F5 doet, maar dan grondig en met één klik.
 // 1) eventuele nog niet opgeslagen wijziging eerst wegschrijven, 2) de service worker en zijn
 // opgeslagen kopieën van de app wissen, 3) de pagina opnieuw laden langs de browsercache heen.
