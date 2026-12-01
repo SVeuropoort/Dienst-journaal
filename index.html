@@ -24437,7 +24437,7 @@ function kpiPieBlokken(colStats, kaart, tolynxHtml, routes, en, rijStijl){
 </script>
 <script>
 // ── Versie van deze app. VERHOGEN BIJ ELKE NIEUWE UITROL, zodat collega's een melding krijgen. ──
-var DJ_BUILD = '2026-10-07.215';
+var DJ_BUILD = '2026-10-07.216';
 // Knop "Nieuwste versie": doet wat Ctrl+F5 doet, maar dan grondig en met één klik.
 // 1) eventuele nog niet opgeslagen wijziging eerst wegschrijven, 2) de service worker en zijn
 // opgeslagen kopieën van de app wissen, 3) de pagina opnieuw laden langs de browsercache heen.
@@ -30902,6 +30902,7 @@ function pdRenderDetail(){
   var html = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px;">' +
     '<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:19px;font-weight:800;color:var(--navy);">' + pdEsc(_pdGeselecteerd) + '</div>' +
     '<div style="display:flex;gap:8px;flex-shrink:0;">' +
+    (isGroepslid ? '<button onclick="pdHernoemGroepslid(\'' + _pdGeselecteerd.replace(/'/g, "\\'") + '\')" title="Naam aanpassen (bijv. een schrijffout)" style="background:#fff;color:var(--navy);border:1px solid #ccd6e5;border-radius:6px;padding:8px 12px;cursor:pointer;font-size:12px;font-weight:700;">&#x270F;&#xFE0F; Bewerken</button>' : '') +
     (isGroepslid ? '<button onclick="pdVerwijderGroepslid(\'' + _pdGeselecteerd.replace(/'/g, "\\'") + '\')" title="Deze persoon volledig verwijderen" style="background:#fdecea;color:#c0392b;border:1px solid #f0b8b0;border-radius:6px;padding:8px 12px;cursor:pointer;font-size:12px;font-weight:700;">&#x1F5D1; Verwijderen</button>' : '') +
     '<button onclick="pdSamenvoegenMet(\'' + _pdGeselecteerd.replace(/'/g, "\\'") + '\')" title="Registraties samenvoegen met een andere naam (bijv. bij een dubbel dossier door naamverschil)" style="background:#eef3fa;color:var(--navy);border:1px solid #ccd6e5;border-radius:6px;padding:8px 12px;cursor:pointer;font-size:12px;font-weight:700;">&#x1F500; Samenvoegen</button>' +
     '<button onclick="pdToevoegenPrompt(\'' + _pdGeselecteerd.replace(/'/g, "\\'") + '\')" style="background:var(--navy);color:#fff;border:none;border-radius:6px;padding:8px 14px;cursor:pointer;font-size:12px;font-weight:700;">+ Registratie toevoegen</button>' +
@@ -39303,6 +39304,33 @@ function djIsReintegratie(naam){
   } catch(e) { return false; }
 }
 window.djIsReintegratie = djIsReintegratie;
+</script>
+<script>
+// GROEPSLID HERNOEMEN (✏️ Bewerken): "Giogio Nicolina (TOS)" → "Giorgio Nicolina (TOS)".
+// Verhuist alles wat aan de naam hangt: registraties, verjaardag, functies, ziekmeldingen en de documentenmap.
+window.pdHernoemGroepslid = async function(oud){
+  var m = /^(.*) \(([^)]+)\)$/.exec(oud); if (!m) { alert('Dit is geen groepslid.'); return; }
+  var oudNaam = m[1].trim(), groep = m[2];
+  var nieuw = prompt('Naam aanpassen (groep: ' + groep + ')', oudNaam); if (nieuw === null) return;
+  nieuw = nieuw.replace(/[()]/g, '').replace(/\s+/g, ' ').trim(); if (!nieuw || nieuw === oudNaam) return;
+  var nieuwKey = nieuw + ' (' + groep + ')', data = pdData();
+  if (data[nieuwKey]) { alert('"' + nieuwKey + '" bestaat al. Gebruik dan Samenvoegen.'); return; }
+  // 1) dossier (registraties houden hun nummer)
+  data[nieuwKey] = data[oud] || []; delete data[oud]; pdSave(data);
+  // 2) verjaardag
+  try { if (typeof getVerjaardagen === 'function') { var v = getVerjaardagen(); if (v[oud]) { v[nieuwKey] = v[oud]; delete v[oud]; saveVerjaardagen(v); } } } catch(e) {}
+  // 3) functies
+  try { var f = djFunctiesGet(); if (f[oud]) { f[nieuwKey] = f[oud]; delete f[oud]; localStorage.setItem(djFunctieKey(), JSON.stringify(f)); } } catch(e) {}
+  // 4) ziekmeldingen
+  try { if (typeof ziekmGet === 'function') { var zl = ziekmGet(), gew = false; zl.forEach(function(z){ if (z.naam === oud) { z.naam = nieuwKey; gew = true; } else if (z.naam === oudNaam) { z.naam = nieuw; gew = true; } }); if (gew) ziekmSave(zl); } } catch(e) {}
+  if (typeof autoCloudOpslaan === 'function') autoCloudOpslaan();
+  // 5) documentenmap in SharePoint hernoemen (als die er is)
+  try { if (typeof pdDocPad === 'function') { var r = await pdDocGraph(pdDocPad(oud)); if (r.ok) { var it = await r.json(), nieuwMap = (typeof pdDocMap === 'function' ? pdDocMap(nieuwKey) : nieuwKey).split('/').pop();
+        var token = await spGetToken(), siteId = await spGetSiteId();
+        var pr = await fetch('https://graph.microsoft.com/v1.0/sites/' + siteId + '/drive/items/' + it.id, { method: 'PATCH', headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nieuwMap }) });
+        if (!pr.ok) alert('Naam aangepast, maar de documentenmap kon niet worden hernoemd (status ' + pr.status + '). De documenten staan nog onder de oude naam in SharePoint.'); } } } catch(e) {}
+  _pdGeselecteerd = nieuwKey; if (typeof pdRenderLijst === 'function') pdRenderLijst(); if (typeof pdRenderDetail === 'function') pdRenderDetail();
+};
 </script>
 </body>
 </html>
