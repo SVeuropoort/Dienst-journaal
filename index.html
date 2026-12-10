@@ -3297,8 +3297,12 @@ async function spOpslaanAlsOngewijzigdRuw(bestandsnaam, dataObj, eTag){
   var url = 'https://graph.microsoft.com/v1.0/sites/' + siteId + '/drive/root:/Data/' + spPadEnc(bestandsnaam) + ':/content';
   var headers = { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' };
   if (eTag) headers['If-Match'] = eTag;
-  var resp = await fetch(url, { method: 'PUT', headers: headers, body: JSON.stringify(dataObj) });
+  var resp;
+  try { resp = await fetch(url, { method: 'PUT', headers: headers, body: JSON.stringify(dataObj) }); }
+  catch(netErr) { var n = new Error('Geen verbinding met SharePoint'); n.conflict = true; n.wacht = 3000; throw n; }
   if (resp.status === 412 || resp.status === 409) { var c = new Error('Bestand is intussen gewijzigd'); c.conflict = true; throw c; }
+  if (resp.status === 429 || resp.status === 503 || resp.status === 502 || resp.status === 504) {
+    var ra = parseInt(resp.headers.get('Retry-After') || '0', 10); var d = new Error('SharePoint is even druk (status ' + resp.status + ')'); d.conflict = true; d.wacht = Math.min(30000, (ra || 3) * 1000); throw d; }
   if (!resp.ok) throw new Error('Opslaan naar SharePoint mislukt (status ' + resp.status + ')');
   return true;
 }
@@ -7901,7 +7905,10 @@ window.addEventListener('resize', () => {
     _syncBezig = true;
     if (!(await spIngelogdAsync())) {
       if (toonFouten) showSyncStatus('⚠ Niet ingelogd bij SharePoint — log in via het beheerpaneel (tandwiel)', 'err');
+      window._djSyncFout = 'Niet ingelogd bij SharePoint (sessie verlopen?)';
       _syncBezig = false;
+      // automatisch opnieuw proberen (bijv. na het wakker worden van de laptop is de aanmelding even weg)
+      if (!_autoSaveTimer) _autoSaveTimer = setTimeout(function(){ _autoSaveTimer = null; cloudOpslaan(); }, 15000);
       return;
     }
     if (toonFouten) showSyncStatus('☁️ Opslaan...', 'info');
@@ -7940,8 +7947,8 @@ window.addEventListener('resize', () => {
           await spOpslaanAlsOngewijzigd(rowId + '.json', { data: data, updated_at: new Date().toISOString() }, _mv.eTag);
           break;
         } catch(_e) {
-          if (!(_e && _e.conflict) || _poging >= 5) throw _e;
-          await new Promise(function(r){ setTimeout(r, 300 + Math.random() * 900); });
+          if (!(_e && _e.conflict) || _poging >= 9) throw _e;
+          await new Promise(function(r){ setTimeout(r, (_e.wacht || 0) + Math.min(8000, 300 * Math.pow(1.6, _poging)) + Math.random() * 900); });
         }
       }
       _laatsteBekendeCloudData = data;
@@ -8159,6 +8166,19 @@ window.addEventListener('resize', () => {
             showSyncStatus('', 'ok');
             return;
           }
+          var _hersteld = (typeof djOnopgeslagenHerstel === 'function') ? djOnopgeslagenHerstel() : {};
+          if (Object.keys(_hersteld).length && typeof djSamenvoegenMetCloud === 'function') {
+            // Er stond nog onopgeslagen werk van een vorige keer: dat over de cloud-versie heen leggen (per regel samenvoegen)
+            var _lok = getSyncData(); var _pfx = getTerminalPrefix();
+            Object.keys(_hersteld).forEach(function(k){ if (!(k in _lok)) { try { var v = localStorage.getItem(k); if (v !== null) _lok[k] = JSON.parse(v); } catch(e) {} } });
+            var _samen = djSamenvoegenMetCloud(_result.data, _lok, _hersteld);
+            if (typeof setSyncData === 'function') setSyncData(_samen);
+            Object.keys(_hersteld).forEach(function(k){ _djVuil[k] = _hersteld[k]; if (_result.data[k] !== undefined) _djBasis[k] = JSON.stringify(_result.data[k]); });
+            djMarkeerStartOphalenKlaar();
+            showSyncStatus('✓ Data geladen — niet-opgeslagen werk van de vorige keer wordt alsnog opgeslagen', 'ok');
+            setTimeout(function(){ if (typeof window._doCloudOpslaan === 'function') window._doCloudOpslaan(); }, 300);
+            return;
+          }
           if (typeof setSyncData === 'function') setSyncData(_result.data);
           // Markeer als geladen ALLEEN na succes — pas vanaf nu mag dit apparaat opslaan.
           djMarkeerStartOphalenKlaar();
@@ -8179,6 +8199,57 @@ window.addEventListener('resize', () => {
     });
   })();
 
+</script>
+<script>
+// ══════════════════════════════════════════════════════════════════
+// VANGNET ONOPGESLAGEN WERK: welke sleutels nog niet in SharePoint staan (en hun laatst bekende
+// cloud-versie) wordt ook in de browser bewaard (dj_onopgeslagen_v1). Sluit iemand de app, valt de
+// laptop uit of verloopt de aanmelding, dan wordt dat werk bij de volgende keer openen NIET meer door
+// de cloud-versie overschreven, maar samengevoegd en alsnog opgeslagen.
+// ══════════════════════════════════════════════════════════════════
+(function(){
+  var SL = 'dj_onopgeslagen_v1', vorige = '';
+  var origSet = Storage.prototype.setItem, origGet = Storage.prototype.getItem;
+  function relevant(k){ try { return /dagplan_/.test(k) || (typeof SYNC_KEYS !== 'undefined' && (SYNC_KEYS.indexOf(k) >= 0 || SYNC_KEYS.indexOf(k.replace(/^(EP|HVH|IMM)_/, '')) >= 0)) || (typeof djIsRegelSleutel === 'function' && djIsRegelSleutel(k)); } catch(e) { return false; } }
+  function bewaar(){
+    try {
+      if (typeof _djVuil === 'undefined') return;
+      var o = {}; Object.keys(_djVuil).forEach(function(k){ if (k === SL || !relevant(k)) return; o[k] = { t: _djVuil[k], b: (typeof _djBasis !== 'undefined' && k in _djBasis) ? _djBasis[k] : null }; });
+      var tekst = JSON.stringify(o); if (tekst === vorige) return; vorige = tekst;
+      origSet.call(localStorage, SL, tekst); // zonder de app-lagen (geen "wijziging", geen opslag-lus)
+    } catch(e) {}
+  }
+  // Bij het openen: wat er de vorige keer nog openstond direct weer als "nog op te slaan" markeren
+  // (vóórdat dit apparaat het vangnet overschrijft), met de oude basis voor het samenvoegen.
+  var _vorigeKeer = {};
+  try { var o0 = JSON.parse(origGet.call(localStorage, SL) || '{}') || {};
+    Object.keys(o0).forEach(function(k){ if (origGet.call(localStorage, k) === null) return; _vorigeKeer[k] = o0[k];
+      if (typeof _djVuil !== 'undefined') _djVuil[k] = o0[k].t || Date.now();
+      if (o0[k].b != null && typeof _djBasis !== 'undefined') _djBasis[k] = o0[k].b; });
+  } catch(e) {}
+  window.djOnopgeslagenHerstel = function(){
+    var uit = {}; Object.keys(_vorigeKeer).forEach(function(k){ if (typeof _djVuil === 'undefined' || _djVuil[k]) uit[k] = _vorigeKeer[k].t || Date.now(); }); return uit;
+  };
+  setInterval(bewaar, 1500);
+  window.addEventListener('pagehide', bewaar); window.addEventListener('beforeunload', bewaar);
+  // Pagina opnieuw geladen in dezelfde sessie (geen nieuwe start-ophaling): toch alsnog opslaan
+  document.addEventListener('DOMContentLoaded', function(){
+    setTimeout(function(){
+      try { if (typeof djStartOphalenKlaar === 'function' && djStartOphalenKlaar()) { var h = djOnopgeslagenHerstel(), n = Object.keys(h).length;
+        if (n) { Object.keys(h).forEach(function(k){ _djVuil[k] = h[k]; }); if (typeof window._doCloudOpslaan === 'function') window._doCloudOpslaan(); } } } catch(e) {}
+    }, 4000);
+  });
+})();
+// Rode balk: duidelijker wat er aan de hand is, en dat de app het zelf blijft proberen
+(function(){
+  setInterval(function(){
+    var b = document.getElementById('dj-onopgeslagen-balk'); if (!b || b.dataset.uitleg) return; b.dataset.uitleg = '1';
+    var r = window._djSyncFout ? String(window._djSyncFout) : '';
+    var t = b.querySelector('span'); if (!t) return;
+    t.innerHTML = t.innerHTML + (r ? ' <span style="font-weight:400;opacity:.9;">(' + r.replace(/[<>&]/g, '') + ')</span>' : '') +
+      '<br><span style="font-weight:400;font-size:12px;opacity:.95;">Je werk staat veilig op dit apparaat en wordt automatisch opgeslagen zodra het weer lukt &mdash; ook als je de app sluit en later opnieuw opent.</span>';
+  }, 1000);
+})();
 </script>
 
     </div>
@@ -24437,7 +24508,7 @@ function kpiPieBlokken(colStats, kaart, tolynxHtml, routes, en, rijStijl){
 </script>
 <script>
 // ── Versie van deze app. VERHOGEN BIJ ELKE NIEUWE UITROL, zodat collega's een melding krijgen. ──
-var DJ_BUILD = '2026-10-07.218';
+var DJ_BUILD = '2026-10-07.220';
 // Knop "Nieuwste versie": doet wat Ctrl+F5 doet, maar dan grondig en met één klik.
 // 1) eventuele nog niet opgeslagen wijziging eerst wegschrijven, 2) de service worker en zijn
 // opgeslagen kopieën van de app wissen, 3) de pagina opnieuw laden langs de browsercache heen.
@@ -39411,6 +39482,7 @@ window.plOvWeg = async function(i, knop){
   document.addEventListener('DOMContentLoaded', function(){ setTimeout(function(){ var b = document.getElementById('nav-btn-overleg'); if (b) b.remove(); }, 2500); });
 })();
 </script>
+
 
 </body>
 </html>
