@@ -8251,6 +8251,68 @@ window.addEventListener('resize', () => {
   }, 1000);
 })();
 </script>
+<script>
+// ══════════════════════════════════════════════════════════════════
+// DAGPLANNING: NOOIT EEN COLLEGA OVERSCHRIJVEN MET EEN VEROUDERD SCHERM
+// Elk tabblad onthoudt per datum wat het het laatst van de Dagplanning "gezien" heeft.
+// Schrijft dit tabblad de Dagplanning weg, dan gaan alleen de vakken mee die hier écht zijn veranderd;
+// alle andere vakken houden de nieuwste waarde (bijv. wat een collega net invulde).
+// Daarna wordt het scherm bijgewerkt met de samengevoegde stand.
+// ══════════════════════════════════════════════════════════════════
+(function(){
+  var RE = /(^|_)dagplan_\d{4}-\d{2}-\d{2}$/, gezien = {};
+  var ls = window.localStorage, curSet = ls.setItem, curGet = ls.getItem;
+  var kopie = function(o){ try { return JSON.parse(JSON.stringify(o || {})); } catch(e) { return {}; } };
+  function onthoud(k, snap){ if (!snap) return; gezien[k] = { pos: kopie(snap.pos), texts: kopie(snap.texts) }; }
+  function samen(nieuw, opgeslagen, basis){
+    var uit = {}, sl = {}; [nieuw, opgeslagen, basis].forEach(function(o){ Object.keys(o || {}).forEach(function(k){ sl[k] = 1; }); });
+    Object.keys(sl).forEach(function(k){
+      var n = JSON.stringify(nieuw ? nieuw[k] : undefined), b = JSON.stringify(basis ? basis[k] : undefined);
+      var v = (n !== b) ? (nieuw || {})[k] : (opgeslagen || {})[k];           // hier gewijzigd → nieuw; anders de nieuwste opgeslagen waarde
+      if (v !== undefined && v !== null && v !== '') uit[k] = v;
+    });
+    return uit;
+  }
+  ls.getItem = function(k){
+    var v = curGet.apply(ls, arguments);
+    if (RE.test(k) && !gezien[k] && v) { try { onthoud(k, JSON.parse(v)); } catch(e) {} }
+    return v;
+  };
+  ls.setItem = function(k, v){
+    var sync = (typeof _djSyncDataToepassen !== 'undefined' && _djSyncDataToepassen);
+    if (RE.test(k) && !sync) {
+      try {
+        var nieuw = JSON.parse(v), opg = null; try { opg = JSON.parse(curGet.call(ls, k) || 'null'); } catch(e) {}
+        if (nieuw && opg && gezien[k]) {
+          var mp = samen(nieuw.pos, opg.pos, gezien[k].pos), mt = samen(nieuw.texts, opg.texts, gezien[k].texts);
+          var veranderd = JSON.stringify(mp) !== JSON.stringify(nieuw.pos || {}) || JSON.stringify(mt) !== JSON.stringify(nieuw.texts || {});
+          nieuw.pos = mp; nieuw.texts = mt; v = JSON.stringify(nieuw);
+          // het scherm (geheugen) bijwerken met wat collega's intussen invulden
+          if (veranderd && typeof planDate !== 'undefined' && k.slice(-10) === planDate) {
+            try { Object.keys(pos).forEach(function(x){ if (!(x in mp)) delete pos[x]; }); Object.assign(pos, mp);
+              Object.keys(texts).forEach(function(x){ if (!(x in mt)) delete texts[x]; }); Object.assign(texts, mt);
+              if (typeof posKey === 'function') { sessionStorage.setItem(posKey(), JSON.stringify(pos)); }
+              if (typeof textsKey === 'function') { sessionStorage.setItem(textsKey(), JSON.stringify(texts)); }
+              clearTimeout(window._dpHerteken); window._dpHerteken = setTimeout(function(){ try { if (typeof buildPanels === 'function' && (typeof djKanVeiligHerladen !== 'function' || djKanVeiligHerladen())) { buildPanels(); if (typeof buildStats === 'function') buildStats(); } } catch(e) {} }, 300);
+            } catch(e) {}
+          }
+        }
+        onthoud(k, nieuw);
+      } catch(e) {}
+    }
+    return curSet.apply(ls, [k, v]);
+  };
+  // Na een live-verversing die het scherm wél bijwerkt: dat is de nieuwe "gezien"-stand
+  var wacht = setInterval(function(){
+    if (typeof window.djDagplanningHerlaadInPlace !== 'function' || window.djDagplanningHerlaadInPlace._rebase) return;
+    var org = window.djDagplanningHerlaadInPlace;
+    window.djDagplanningHerlaadInPlace = function(){ var r = org.apply(this, arguments); try { if (typeof planDate !== 'undefined' && planDate) { var k = tk('dagplan_' + planDate); onthoud(k, { pos: pos, texts: texts }); } } catch(e) {} return r; };
+    window.djDagplanningHerlaadInPlace._rebase = true; clearInterval(wacht);
+  }, 500);
+  window._dpGezien = gezien;
+})();
+</script>
+
 
     </div>
   </div>
@@ -24508,7 +24570,7 @@ function kpiPieBlokken(colStats, kaart, tolynxHtml, routes, en, rijStijl){
 </script>
 <script>
 // ── Versie van deze app. VERHOGEN BIJ ELKE NIEUWE UITROL, zodat collega's een melding krijgen. ──
-var DJ_BUILD = '2026-10-07.220';
+var DJ_BUILD = '2026-10-07.221';
 // Knop "Nieuwste versie": doet wat Ctrl+F5 doet, maar dan grondig en met één klik.
 // 1) eventuele nog niet opgeslagen wijziging eerst wegschrijven, 2) de service worker en zijn
 // opgeslagen kopieën van de app wissen, 3) de pagina opnieuw laden langs de browsercache heen.
