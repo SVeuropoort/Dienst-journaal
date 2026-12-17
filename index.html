@@ -3622,10 +3622,20 @@ async function djUitloggen(automatisch){
   if (!automatisch && !confirm(en ? 'Sign out of Dienst Journaal on this PC?' : 'Uitloggen uit Dienst Journaal op deze pc?')) return;
   // Eerst nog niet opgeslagen werk wegschrijven (max. 5 seconden wachten)
   try { if (window._flushPendingCloudOpslaan) await Promise.race([window._flushPendingCloudOpslaan(), new Promise(function(r){ setTimeout(r, 5000); })]); } catch(e) {}
-  // Vertrouwelijke gegevens (werkoverdracht, ziekte, salaris, dossier) van dit apparaat wissen
+  // Vertrouwelijke gegevens (werkoverdracht, ziekte, salaris, dossier) van dit apparaat wissen —
+  // MAAR nooit wat nog niet in SharePoint staat: dat blijft staan tot het bij de volgende keer inloggen is opgeslagen.
+  var _nietGewist = [];
   try {
-    Object.keys(localStorage).forEach(function(k){ if (typeof djIsVertrSleutel === 'function' && djIsVertrSleutel(k)) localStorage.removeItem(k); });
+    Object.keys(localStorage).forEach(function(k){
+      if (!(typeof djIsVertrSleutel === 'function' && djIsVertrSleutel(k))) return;
+      if (typeof _djVuil !== 'undefined' && _djVuil[k]) { _nietGewist.push(k); return; }
+      localStorage.removeItem(k);
+    });
   } catch(e) {}
+  if (_nietGewist.length && !automatisch) {
+    alert(en ? 'Not everything could be saved yet (no connection?). Your unsaved confidential changes stay on this PC and will be saved automatically the next time you sign in.'
+             : 'Nog niet alles kon worden opgeslagen (geen verbinding?). Je niet-opgeslagen vertrouwelijke wijzigingen blijven op deze pc staan en worden de volgende keer dat je inlogt automatisch opgeslagen.');
+  }
   // Microsoft-login van deze app van dit apparaat wissen
   try { if (_spMsalInstance && typeof _spMsalInstance.clearCache === 'function') await _spMsalInstance.clearCache(); } catch(e) {}
   try {
@@ -24570,7 +24580,7 @@ function kpiPieBlokken(colStats, kaart, tolynxHtml, routes, en, rijStijl){
 </script>
 <script>
 // ── Versie van deze app. VERHOGEN BIJ ELKE NIEUWE UITROL, zodat collega's een melding krijgen. ──
-var DJ_BUILD = '2026-10-07.221';
+var DJ_BUILD = '2026-10-07.222';
 // Knop "Nieuwste versie": doet wat Ctrl+F5 doet, maar dan grondig en met één klik.
 // 1) eventuele nog niet opgeslagen wijziging eerst wegschrijven, 2) de service worker en zijn
 // opgeslagen kopieën van de app wissen, 3) de pagina opnieuw laden langs de browsercache heen.
