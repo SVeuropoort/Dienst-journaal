@@ -21543,10 +21543,13 @@ Verzonden via Dienst Journaal Europoort`;
       t = t || {};
       out['harwich-ocht-in']  = t['on_lash_in1']  || t['av_lash_in1']  || '';
       out['harwich-ocht-uit'] = t['on_lash_out1'] || t['av_lash_out1'] || '';
-      out['harwich-midd-in']  = t['on_lash_in2']  || t['av_lash_in2']  || '';
-      out['harwich-midd-uit'] = t['on_lash_out2'] || t['av_lash_out2'] || '';
-      out['imm-in']           = t['on_lash_in3']  || t['av_lash_in3']  || '';
-      out['imm-uit']          = t['on_lash_out3'] || t['av_lash_out3'] || '';
+      // Europoort: rij 2 (19:45) = Immingham, rij 3 (21:00) = Harwich middag/avond
+      var _ep = (sessionStorage.getItem('dj_terminal') || 'EP') === 'EP';
+      var _rMidd = _ep ? '3' : '2', _rImm = _ep ? '2' : '3';
+      out['harwich-midd-in']  = t['on_lash_in' + _rMidd]  || t['av_lash_in' + _rMidd]  || '';
+      out['harwich-midd-uit'] = t['on_lash_out' + _rMidd] || t['av_lash_out' + _rMidd] || '';
+      out['imm-in']           = t['on_lash_in' + _rImm]   || t['av_lash_in' + _rImm]   || '';
+      out['imm-uit']          = t['on_lash_out' + _rImm]  || t['av_lash_out' + _rImm]  || '';
     } catch(e) {}
     return out;
   }
@@ -24580,7 +24583,7 @@ function kpiPieBlokken(colStats, kaart, tolynxHtml, routes, en, rijStijl){
 </script>
 <script>
 // ── Versie van deze app. VERHOGEN BIJ ELKE NIEUWE UITROL, zodat collega's een melding krijgen. ──
-var DJ_BUILD = '2026-10-07.223';
+var DJ_BUILD = '2026-10-07.224';
 // Knop "Nieuwste versie": doet wat Ctrl+F5 doet, maar dan grondig en met één klik.
 // 1) eventuele nog niet opgeslagen wijziging eerst wegschrijven, 2) de service worker en zijn
 // opgeslagen kopieën van de app wissen, 3) de pagina opnieuw laden langs de browsercache heen.
